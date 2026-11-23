@@ -12,8 +12,8 @@ import tomllib
 ProviderName = Literal["anthropic", "openai"]
 VALID_PROVIDERS: tuple[ProviderName, ProviderName] = ("anthropic", "openai")
 
-DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-4-5"
-DEFAULT_OPENAI_MODEL = "gpt-5"
+DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5-5"
+DEFAULT_OPENAI_MODEL = "gpt-6.2-sol"
 
 
 class ConfigError(ValueError):

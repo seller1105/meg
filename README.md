@@ -92,7 +92,7 @@ meg --explain "ffmpeg -i input.mp4 -vf scale=1920:1080 -c:v libx264 output.mp4"
 meg --provider openai "extract audio as 24-bit wav"
 
 # Override model for the selected provider
-meg --model claude-sonnet-4-5 "convert mkv to h264 mp4"
+meg --model claude-sonnet-5-5 "convert mkv to h264 mp4"
 
 # Path-based request — Meg ffprobes the file and tailors the command to real source specs
 meg "convert `"D:\renders\master.mov`" to UHD 23.98 fps"
@@ -137,7 +137,7 @@ Probing is skipped for missing paths, network (UNC) paths, unreadable files, fil
 
 **`--verbose`:** asks the model for a deeper explanation in both generate and explain modes. Default output stays minimal.
 
-**Models:** defaults are `claude-sonnet-4-5` (Anthropic) and `gpt-5` (OpenAI). Override per provider via `MEG_ANTHROPIC_MODEL` / `MEG_OPENAI_MODEL`, `~/.meg/config.toml` (`anthropic_model`, `openai_model`), or `--model` for the active provider.
+**Models:** defaults are `claude-sonnet-5-5` (Anthropic) and `gpt-6.2-sol` (OpenAI). Override per provider via `MEG_ANTHROPIC_MODEL` / `MEG_OPENAI_MODEL`, `~/.meg/config.toml` (`anthropic_model`, `openai_model`), or `--model` for the active provider.
 
 **Environment (optional):** `MEG_EXEC_STALL_TIMEOUT_S` — seconds without ffmpeg stderr before Meg treats an encode as hung (default `180`). See [.env.example](.env.example).
 
