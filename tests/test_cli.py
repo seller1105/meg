@@ -247,6 +247,38 @@ def test_invalid_input_does_not_create_provider(monkeypatch) -> None:
     assert "not both" in result.stderr
 
 
+def test_add_on_commands_say_the_add_on_is_missing(monkeypatch) -> None:
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+
+    def fail_create_provider(*args, **kwargs):
+        raise AssertionError("an add-on command name must not reach the model")
+
+    monkeypatch.setattr("meg.cli.create_provider", fail_create_provider)
+
+    for args in (["check", "clip.mov"], ["check"], ["gui"], ["template", "list"]):
+        result = runner.invoke(app, args)
+
+        assert result.exit_code == 2, args
+        assert f"'meg {args[0]}' is part of Meg Pro, which isn't installed." in result.stderr
+        assert result.stdout == ""
+
+
+def test_add_on_commands_run_normally_once_registered(monkeypatch) -> None:
+    import typer
+
+    import meg.cli as cli
+
+    plugin_app = typer.Typer(cls=cli._MegGroup)
+    plugin_app.callback(invoke_without_command=True)(lambda request=None: None)
+    plugin_app.command("check")(lambda: typer.echo("checked"))
+
+    result = runner.invoke(plugin_app, ["check"])
+
+    assert result.exit_code == 0
+    assert "checked" in result.stdout
+    assert "Meg Pro" not in result.stderr
+
+
 def test_generate_request_reports_timeout_with_actionable_message(monkeypatch) -> None:
     class TimeoutProvider:
         def complete(self, system: str, user: str) -> str:

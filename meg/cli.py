@@ -68,6 +68,10 @@ from meg.providers.base import AIProvider
 # Installed add-ons (meg-pro) register ``register(app)`` under this group.
 PLUGIN_GROUP = "meg.plugins"
 
+# Commands that the Meg Pro add-on adds. Without it installed, Meg names the
+# add-on instead of sending the word to the model as a request.
+_ADDON_COMMANDS = ("check", "template", "gui", "install-ffmpeg")
+
 
 class _MegGroup(typer.core.TyperGroup):
     """Give subcommands priority over the optional [REQUEST] argument.
@@ -77,6 +81,13 @@ class _MegGroup(typer.core.TyperGroup):
     """
 
     def parse_args(self, ctx: typer.Context, args: list[str]) -> list[str]:
+        if args and args[0] in _ADDON_COMMANDS and args[0] not in self.commands:
+            typer.secho(
+                f"'meg {args[0]}' is part of Meg Pro, which isn't installed.",
+                fg=typer.colors.RED,
+                err=True,
+            )
+            raise typer.Exit(code=2)
         if args and args[0] in self.commands:
             original = self.params
             self.params = [p for p in original if p.name != "request"]
