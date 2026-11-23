@@ -2,13 +2,13 @@
 
 AI-powered FFmpeg assistant for the terminal. Describe what you want in plain English — Meg probes your source file, returns a ready-to-run `ffmpeg` command with a short explanation, and can run it in place behind per-command approval and safety checks. Paste an existing command with `--explain` to get a breakdown; run bare `meg` for an interactive session with a reusable preset vault and AI-assisted failure fixes.
 
-**Status:** v0.2.0 — source-aware generate (auto ffprobe), safe in-terminal execution, presets, REPL, error interpreter, Rich terminal UI; PyPI upload pending.
+**Status:** v0.3.0 — source-aware generate (auto ffprobe), safe in-terminal execution, presets, REPL, error interpreter, Rich terminal UI, and add-on commands through the `meg.plugins` entry point group.
 
 ## Requirements
 
 - Python 3.11+
-- **ffmpeg** on `PATH` (optional — needed only to run generated commands from inside Meg)
-- **ffprobe** on `PATH` (optional but recommended — Meg auto-probes local media files referenced in prompts)
+- **ffmpeg** on `PATH` or in `~/.meg/tools/ffmpeg/bin` (optional — needed only to run generated commands from inside Meg)
+- **ffprobe** on `PATH` or in `~/.meg/tools/ffmpeg/bin` (optional but recommended — Meg auto-probes local media files referenced in prompts)
 - An API key: [Anthropic](https://console.anthropic.com/) (`ANTHROPIC_API_KEY`) and/or [OpenAI](https://platform.openai.com/) (`OPENAI_API_KEY`)
 
 Meg does not ship or proxy credentials. See [.env.example](.env.example) for variable names (do not commit real keys).
@@ -35,14 +35,10 @@ Optional config file: `~/.meg/config.toml` (keys and default provider). Environm
 
 ### From PyPI
 
-Not on PyPI yet. After `twine upload`, install with:
-
 ```bash
 pip install meg-cli
 meg --help
 ```
-
-Pre-publish check (clean venv): `python -m build` then `pip install dist/meg_cli-*.whl`.
 
 ### Development
 
@@ -158,10 +154,13 @@ Probing is skipped for missing paths, network (UNC) paths, unreadable files, fil
 ```bash
 python -m pip install build twine
 python -m build
+twine check dist/*
 twine upload dist/*
-git tag v0.2.0
-git push origin v0.2.0
+git tag v0.3.0
+git push origin v0.3.0
 ```
+
+Before uploading, install the wheel in a clean virtual environment (`pip install dist/meg_cli-*.whl`) and run `meg --help`.
 
 ## Project layout
 

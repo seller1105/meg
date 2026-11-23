@@ -16,9 +16,14 @@ def test_help() -> None:
 
 
 def test_version_import() -> None:
+    import tomllib
+    from pathlib import Path
+
     from meg import __version__
 
-    assert __version__ == "0.2.0"
+    pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    with pyproject.open("rb") as handle:
+        assert __version__ == tomllib.load(handle)["project"]["version"]
 
 
 def test_no_args_non_interactive_shows_help() -> None:
