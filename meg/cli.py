@@ -74,12 +74,29 @@ PLUGIN_GROUP = "meg.plugins"
 _ADDON_COMMANDS = ("check", "template", "gui", "install-ffmpeg")
 
 
+# Commands in the order people reach for them; any others follow by name.
+_COMMAND_ORDER = ("setup", "check", "preset", "template", "gui", "skills", "install-ffmpeg")
+
+
 class _MegGroup(typer.core.TyperGroup):
     """Give subcommands priority over the optional [REQUEST] argument.
 
     Without this, ``meg preset list`` parses ``preset`` as the generate
     request instead of routing to the subcommand.
     """
+
+    def list_commands(self, ctx: typer.Context) -> list[str]:
+        names = super().list_commands(ctx)
+        known = [name for name in _COMMAND_ORDER if name in names]
+        return known + sorted(name for name in names if name not in known)
+
+    def get_params(self, ctx: typer.Context) -> list:
+        # A subcommand's usage line is built from this group's params; leave
+        # out [REQUEST] there so it reads "meg check FILES", not "meg [request] check".
+        params = super().get_params(ctx)
+        if ctx.meta.get("meg.subcommand"):
+            params = [param for param in params if param.name != "request"]
+        return params
 
     def parse_args(self, ctx: typer.Context, args: list[str]) -> list[str]:
         if args and args[0] in _ADDON_COMMANDS and args[0] not in self.commands:
@@ -90,6 +107,7 @@ class _MegGroup(typer.core.TyperGroup):
             )
             raise typer.Exit(code=2)
         if args and args[0] in self.commands:
+            ctx.meta["meg.subcommand"] = True
             original = self.params
             self.params = [p for p in original if p.name != "request"]
             try:
@@ -101,9 +119,22 @@ class _MegGroup(typer.core.TyperGroup):
         return super().parse_args(ctx, args)
 
 
+_EXAMPLES = """[bold]Examples[/bold]
+
+  meg setup                                    add your API key (once)
+
+  meg "convert clip.mov to an H.264 MP4 with AAC audio"
+
+  meg --explain "ffmpeg -i in.mov -vf scale=-2:1080 out.mp4"
+
+  meg                                          an interactive session
+
+  meg preset run proxy-1080 clip.mov           reuse a saved command"""
+
 app = typer.Typer(
     name="meg",
     help="AI-powered FFmpeg assistant for the terminal.",
+    epilog=_EXAMPLES,
     no_args_is_help=False,
     cls=_MegGroup,
 )
@@ -1350,7 +1381,7 @@ def setup_command(
         None, "--provider", help="anthropic or openai. Asked when left out."
     ),
 ) -> None:
-    """Add your AI API key (Anthropic or OpenAI), check that it works, and save it for Meg."""
+    """Add your API key (Anthropic or OpenAI), check it, and save it."""
     _configure_terminal_utf8()
     if not _stdin_is_interactive():
         typer.secho(

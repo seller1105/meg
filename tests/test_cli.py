@@ -33,6 +33,24 @@ def test_no_args_non_interactive_shows_help() -> None:
     assert "FFmpeg" in result.stdout
 
 
+def test_help_ends_with_examples_and_lists_setup_first() -> None:
+    result = runner.invoke(app, ["--help"], env={"COLUMNS": "120"})
+    assert result.exit_code == 0
+    assert "Examples" in result.stdout
+    assert 'meg "convert clip.mov' in result.stdout
+    commands = [name for name in ("setup", "preset", "skills") if name in result.stdout]
+    positions = [result.stdout.index(f"│ {name} ") for name in commands]
+    assert positions == sorted(positions)
+
+
+def test_subcommand_usage_leaves_out_the_request_argument() -> None:
+    result = runner.invoke(app, ["skills", "--help"], env={"COLUMNS": "120"})
+    assert result.exit_code == 0
+    assert "[request]" not in result.stdout.lower()
+    top = runner.invoke(app, ["--help"], env={"COLUMNS": "120"})
+    assert "request" in top.stdout.lower()  # the bare command still takes one
+
+
 def test_request_without_api_keys_fails_with_actionable_error(
     monkeypatch,
 ) -> None:
