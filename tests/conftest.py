@@ -16,6 +16,24 @@ def _isolated_preset_vault(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> P
 
 
 @pytest.fixture(autouse=True)
+def _isolated_skills(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Keep every test away from real skill folders (``~/.agents``, ``~/.claude``, the repo).
+
+    Returns the folder tests use as "home": its ``.agents/skills`` is the user scope.
+    Project skills are searched from ``<tmp>/work``.
+    """
+    home = tmp_path / "skills-home"
+    work = tmp_path / "work"
+    work.mkdir(exist_ok=True)
+    monkeypatch.setattr(
+        "meg.skills.user_skill_dirs",
+        lambda: (home / ".agents" / "skills", home / ".claude" / "skills"),
+    )
+    monkeypatch.setattr("meg.skills.default_start", lambda: work)
+    return home
+
+
+@pytest.fixture(autouse=True)
 def _isolated_ffmpeg_tools(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Keep every test away from an FFmpeg the user let Meg download (``~/.meg/tools``)."""
     path = tmp_path / "tools" / "ffmpeg"

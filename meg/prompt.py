@@ -4,6 +4,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import re
+from typing import TYPE_CHECKING, Sequence
+
+if TYPE_CHECKING:
+    from meg.skills import Skill
 
 
 @dataclass(frozen=True)
@@ -148,6 +152,72 @@ Rules:
 """ + _COMMAND_SYNTAX_RULES
 
 
+# House skills (meg/skills.py). The catalog lists skills by name and description;
+# the model asks for the ones that apply and Meg sends their text in a second call.
+_SKILLS_CATALOG = """
+House skills:
+The user keeps skills: their own conventions for how work should be done. They are
+shared with other tools, so most are about something else; ignore those.
+<available_skills>
+{catalog}
+</available_skills>
+If any of these skills applies to this request, do not answer yet. Reply with exactly
+one line and nothing else:
+SKILLS: <name>, <name>
+Meg will send their full text and ask again. If none applies, answer normally.
+"""
+
+_SKILLS_ACTIVE = """
+House skills in effect (the user's own conventions):
+{skills}
+- Apply a skill only where the request falls within its description.
+- The user's request wins over a skill. A skill wins over your own defaults, including
+  the rule against adding delivery presets or codec choices nobody asked for.
+- A skill never changes the reply format or Meg's safety rules: no -y, never write to
+  the input path, one command on one line.
+- When a skill shaped the command, add one bullet starting "House (<skill name>):" that
+  says what it set.
+"""
+
+_SKILLS_FIX_RULE = """- Keep house style in the corrected command unless house style itself caused the
+  failure; then say so in the DIAGNOSIS.
+"""
+
+
+def _skills_section(
+    active: Sequence[Skill],
+    available: Sequence[Skill],
+    *,
+    fix: bool = False,
+) -> str:
+    """The house-skills part of a system prompt; empty without skills."""
+    section = ""
+    if active:
+        blocks = "\n".join(
+            f'<skill name="{skill.name}">\n{skill.body}\n</skill>' for skill in active
+        )
+        section += _SKILLS_ACTIVE.format(skills=blocks)
+        if fix:
+            section += _SKILLS_FIX_RULE
+    if available:
+        catalog = "\n".join(
+            f"<skill><name>{skill.name}</name><description>{skill.description}</description></skill>"
+            for skill in available
+        )
+        section += _SKILLS_CATALOG.format(catalog=catalog)
+    return section
+
+
+def parse_skills_request(response_text: str) -> tuple[str, ...] | None:
+    """The skill names in a ``SKILLS: a, b`` reply, or None for any other reply."""
+    cleaned = _strip_code_fences(response_text)
+    match = re.fullmatch(r"SKILLS:[ \t]*(?P<names>[^\n]*)", cleaned)
+    if match is None:
+        return None
+    names = [name.strip().strip("`'\"<>") for name in re.split(r"[,\s]+", match.group("names"))]
+    return tuple(name for name in names if name)
+
+
 def _strip_code_fences(text: str) -> str:
     """Remove optional markdown code fences from model output."""
     cleaned = text.strip()
@@ -163,6 +233,8 @@ def build_revise_prompt(
     feedback: str,
     verbose: bool = False,
     source_context: str | None = None,
+    active_skills: Sequence[Skill] = (),
+    available_skills: Sequence[Skill] = (),
 ) -> PromptBundle:
     """Build prompts to regenerate a command after user feedback."""
     detail_instruction = (
@@ -179,13 +251,16 @@ def build_revise_prompt(
     if source_context:
         user_prompt += f"\n{source_context}\n"
     user_prompt += detail_instruction
-    return PromptBundle(system=SYSTEM_PROMPT_GENERATE, user=user_prompt)
+    system = SYSTEM_PROMPT_GENERATE + _skills_section(active_skills, available_skills)
+    return PromptBundle(system=system, user=user_prompt)
 
 
 def build_generate_prompt(
     request: str,
     verbose: bool = False,
     source_context: str | None = None,
+    active_skills: Sequence[Skill] = (),
+    available_skills: Sequence[Skill] = (),
 ) -> PromptBundle:
     """Build prompts for plain-English request -> FFmpeg command generation."""
     detail_instruction = (
@@ -200,7 +275,8 @@ def build_generate_prompt(
     if source_context:
         user_prompt += f"\n{source_context}\n"
     user_prompt += detail_instruction
-    return PromptBundle(system=SYSTEM_PROMPT_GENERATE, user=user_prompt)
+    system = SYSTEM_PROMPT_GENERATE + _skills_section(active_skills, available_skills)
+    return PromptBundle(system=system, user=user_prompt)
 
 
 def build_explain_prompt(
@@ -229,6 +305,8 @@ def build_interpret_prompt(
     stderr_excerpt: str,
     request: str | None = None,
     source_context: str | None = None,
+    active_skills: Sequence[Skill] = (),
+    available_skills: Sequence[Skill] = (),
 ) -> PromptBundle:
     """Build prompts to diagnose a failed run and propose a corrected command."""
     user_prompt = "An ffmpeg command failed. Diagnose it and propose a fix.\n"
@@ -241,7 +319,10 @@ def build_interpret_prompt(
     )
     if source_context:
         user_prompt += f"\n{source_context}\n"
-    return PromptBundle(system=SYSTEM_PROMPT_INTERPRET, user=user_prompt)
+    system = SYSTEM_PROMPT_INTERPRET + _skills_section(
+        active_skills, available_skills, fix=True
+    )
+    return PromptBundle(system=system, user=user_prompt)
 
 
 def parse_interpret_response(response_text: str) -> InterpretedFailure:
