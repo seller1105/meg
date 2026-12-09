@@ -9,11 +9,15 @@ AI-powered FFmpeg assistant for the terminal. Describe what you want in plain En
 - Python 3.11+
 - **ffmpeg** on `PATH` or in `~/.meg/tools/ffmpeg/bin` (optional — needed only to run generated commands from inside Meg)
 - **ffprobe** on `PATH` or in `~/.meg/tools/ffmpeg/bin` (optional but recommended — Meg auto-probes local media files referenced in prompts)
-- An API key: [Anthropic](https://console.anthropic.com/) (`ANTHROPIC_API_KEY`) and/or [OpenAI](https://platform.openai.com/) (`OPENAI_API_KEY`)
+- An API key: [Anthropic](https://platform.claude.com/settings/keys) (`ANTHROPIC_API_KEY`) and/or [OpenAI](https://platform.openai.com/api-keys) (`OPENAI_API_KEY`)
 
 Meg does not ship or proxy credentials. See [.env.example](.env.example) for variable names (do not commit real keys).
 
-### API keys on Windows
+### Adding your key
+
+The quickest way is `meg setup`: it asks which provider, takes the key without showing it, checks it with the provider (listing models, which costs nothing), and saves it to `~/.meg/.env`, which Meg reads every time it starts. A real environment variable still wins over that file.
+
+### API keys on Windows (environment variable instead)
 
 Persistent (user scope), then **open a new terminal**:
 

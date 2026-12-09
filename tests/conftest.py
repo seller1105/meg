@@ -34,6 +34,14 @@ def _isolated_skills(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
 
 
 @pytest.fixture(autouse=True)
+def _isolated_api_key_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    """Keep every test away from the user's real ``~/.meg/.env``."""
+    path = tmp_path / "meg-home" / ".env"
+    monkeypatch.setattr("meg.config.api_key_file", lambda: path)
+    return path
+
+
+@pytest.fixture(autouse=True)
 def _isolated_ffmpeg_tools(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     """Keep every test away from an FFmpeg the user let Meg download (``~/.meg/tools``)."""
     path = tmp_path / "tools" / "ffmpeg"

@@ -12,7 +12,7 @@ from typing import Callable, NoReturn, Optional, Sequence
 
 import typer
 from meg import ui
-from meg.config import ConfigError, load_config, load_env_files
+from meg.config import API_KEY_PAGES, ConfigError, load_config, load_env_files, save_api_key
 from meg.exec import (
     CommandValidationError,
     _executable_name,
@@ -62,7 +62,7 @@ from meg.presets import (
     render_preset_command,
     search_presets,
 )
-from meg.providers import create_provider
+from meg.providers import create_provider, provider_for_key
 from meg.providers.base import AIProvider
 from meg.skills import Skill, SkillSession, complete_with_skills, load_skills
 
@@ -1327,6 +1327,71 @@ def _print_skills(name: str | None) -> bool:
     for warning in found.warnings:
         typer.secho(f"Skill: {warning}", fg=typer.colors.YELLOW, err=True)
     return True
+
+
+def _ask_provider() -> str:
+    """Ask which provider the key is from; Anthropic when the answer is blank."""
+    _echo("Which provider is your key from?  [a]nthropic (Claude)  [o]penai (GPT)")
+    while True:
+        try:
+            raw = _read_line().strip().lower()
+        except EOFError:
+            raise typer.Exit(code=1)
+        if raw in {"", "a", "anthropic", "claude"}:
+            return "anthropic"
+        if raw in {"o", "openai", "gpt"}:
+            return "openai"
+        _echo("Enter a (Anthropic) or o (OpenAI).")
+
+
+@app.command("setup")
+def setup_command(
+    provider: Optional[str] = typer.Option(
+        None, "--provider", help="anthropic or openai. Asked when left out."
+    ),
+) -> None:
+    """Add your AI API key (Anthropic or OpenAI), check that it works, and save it for Meg."""
+    _configure_terminal_utf8()
+    if not _stdin_is_interactive():
+        typer.secho(
+            "meg setup asks for your key, so run it in a terminal. "
+            "Or set ANTHROPIC_API_KEY or OPENAI_API_KEY yourself.",
+            fg=typer.colors.RED,
+            err=True,
+        )
+        raise typer.Exit(code=2)
+
+    _echo("Meg writes FFmpeg commands with your own key from Anthropic (Claude) or OpenAI (GPT).")
+    name = (provider or "").strip().lower() or _ask_provider()
+    if name not in API_KEY_PAGES:
+        typer.secho("Provider must be anthropic or openai.", fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=2)
+    _echo(f"Create a key at {API_KEY_PAGES[name]} if you do not have one.")
+    key = typer.prompt("Paste your API key (hidden)", hide_input=True, default="", show_default=False).strip()
+    if not key:
+        _echo("No key entered; nothing was saved.")
+        raise typer.Exit(code=1)
+
+    _echo("Checking the key…")
+    try:
+        provider_for_key(name, key).verify()
+    except Exception as exc:  # the SDKs raise their own error types
+        typer.secho(_format_provider_error(exc), fg=typer.colors.RED, err=True)
+        _echo("Save it anyway? [y/N]")
+        try:
+            answer = _read_line().strip().lower()
+        except EOFError:
+            answer = ""
+        if answer not in {"y", "yes"}:
+            _echo("Nothing was saved.")
+            raise typer.Exit(code=1) from exc
+    try:
+        path = save_api_key(name, key)
+    except ConfigError as exc:
+        typer.secho(str(exc), fg=typer.colors.RED, err=True)
+        raise typer.Exit(code=1) from exc
+    _echo(f"Saved to {path}. Meg reads it every time it starts.")
+    _echo('Try: meg "convert clip.mov to an H.264 MP4 with AAC audio"')
 
 
 @app.command("skills")

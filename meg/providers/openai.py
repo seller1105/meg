@@ -23,6 +23,10 @@ class OpenAIProvider(AIProvider):
         self._client = OpenAI(api_key=api_key, timeout=timeout_s)
         self._model = model
 
+    def verify(self) -> None:
+        """Listing models needs a valid key and costs nothing."""
+        self._client.models.list()
+
     def complete(self, system: str, user: str) -> str:
         """Run a GPT completion and return text content only."""
         response = self._client.responses.create(

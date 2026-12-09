@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal
@@ -16,8 +17,59 @@ DEFAULT_ANTHROPIC_MODEL = "claude-sonnet-5-5"
 DEFAULT_OPENAI_MODEL = "gpt-6.2-sol"
 
 
+# The environment variable each provider's key is read from, and where to get one.
+API_KEY_VARIABLES: dict[str, str] = {"anthropic": "ANTHROPIC_API_KEY", "openai": "OPENAI_API_KEY"}
+API_KEY_PAGES: dict[str, str] = {
+    "anthropic": "https://platform.claude.com/settings/keys",
+    "openai": "https://platform.openai.com/api-keys",
+}
+
+
 class ConfigError(ValueError):
     """Raised when Meg configuration is missing or invalid."""
+
+
+def api_key_file() -> Path:
+    """Where ``meg setup`` keeps an API key: the ``.env`` Meg already loads."""
+    return Path.home() / ".meg" / ".env"
+
+
+def save_api_key(provider: str, key: str, *, path: Path | None = None) -> Path:
+    """Store an API key in ``~/.meg/.env`` and apply it to this session.
+
+    Any existing line for the same variable is replaced; every other line is
+    kept. The key is never returned, echoed, or logged. Returns the file.
+    """
+    name = str(provider).strip().lower()
+    if name not in API_KEY_VARIABLES:
+        raise ConfigError(f"Unknown provider '{provider}'.")
+    secret = str(key).strip()
+    if not secret:
+        raise ConfigError("Paste an API key first.")
+    if any(char.isspace() or char in "\"'#" or ord(char) < 32 for char in secret):
+        raise ConfigError("That does not look like an API key (it contains spaces or quotes).")
+
+    variable = API_KEY_VARIABLES[name]
+    target = path or api_key_file()
+    target.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        existing = target.read_text(encoding="utf-8").splitlines() if target.exists() else []
+    except OSError as exc:
+        raise ConfigError(f"Could not read {target}: {exc}") from exc
+    assigns = re.compile(rf"^\s*(?:export\s+)?{variable}\s*=")
+    lines = [line for line in existing if not assigns.match(line)]
+    lines.append(f"{variable}={secret}")
+
+    tmp_path = target.with_name(target.name + ".tmp")
+    try:
+        tmp_path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+        if os.name != "nt":
+            os.chmod(tmp_path, 0o600)
+        tmp_path.replace(target)
+    except OSError as exc:
+        raise ConfigError(f"Could not save the key to {target}: {exc}") from exc
+    os.environ[variable] = secret
+    return target
 
 
 def _parse_env_file(path: Path) -> dict[str, str]:
@@ -65,7 +117,7 @@ def load_env_files(
     target = os.environ if environ is None else environ
     candidates = paths if paths is not None else [
         Path.cwd() / ".env",
-        Path.home() / ".meg" / ".env",
+        api_key_file(),
     ]
 
     applied: dict[str, str] = {}
@@ -195,7 +247,8 @@ def resolve_provider_name(config: MegConfig, override: str | None = None) -> Pro
         return "openai"
 
     raise ConfigError(
-        "No API key found. Set ANTHROPIC_API_KEY or OPENAI_API_KEY."
+        "No API key found. Run 'meg setup' to add one, or set ANTHROPIC_API_KEY or "
+        "OPENAI_API_KEY (in your environment or in ~/.meg/.env)."
     )
 
 
