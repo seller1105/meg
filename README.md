@@ -102,6 +102,11 @@ meg preset run proxy-1080 "D:\renders\new shot.mov"
 meg preset list
 meg preset search proxy
 meg preset delete proxy-1080
+
+# Skills — your house conventions (burn-in placement, review-copy settings, ...)
+meg skills                 # list the skills Meg found
+meg skills burnins         # show one
+meg --no-skills "burn in timecode"   # ignore skills for one request
 ```
 
 **Default output (generate):** the `ffmpeg` command (syntax-highlighted panel on a terminal, single plain line when piped), then a short bullet explanation.
@@ -116,9 +121,23 @@ meg preset delete proxy-1080
 
 Probing is skipped for missing paths, network (UNC) paths, unreadable files, files over 50 GiB, or if ffprobe is not installed. ffprobe runs via argv (no shell) with a 30s timeout. **Probe results are cached** per file (path + mtime + size) for the lifetime of the process, so edit/revise turns and repeat lookups do not re-run ffprobe.
 
-**Interactive session (REPL):** bare `meg` on a terminal opens a conversational session. Type requests in plain English, refine with edit feedback, `explain <command>`, and `save <nickname>` the last generated command as a preset. The preset vault is available in-session too (`presets`, `preset search/run/delete`). `help` lists all session commands.
+**Interactive session (REPL):** bare `meg` on a terminal opens a conversational session. Type requests in plain English, refine with edit feedback, `explain <command>`, `save <nickname>` the last generated command as a preset, and `skills` to list your skills. The preset vault is available in-session too (`presets`, `preset search/run/delete`). `help` lists all session commands.
 
 **Preset vault:** `meg preset save/list/search/run/delete` manages reusable commands in `~/.meg/presets.toml`. Input and output paths are templatized on save, so `meg preset run <nickname> <file>` applies the same encode settings to any source file — the output path is re-derived beside the new input (extension preserved from the preset). Presets can also be saved from the post-generate menu (`[s]ave`) or from the REPL. Preset runs go through the same pre-flight checks and per-command approval as generated commands.
+
+**Skills (house conventions):** Meg reads [Agent Skills](https://agentskills.io) folders, the same `SKILL.md` format other agents use, so one folder serves them all. It looks in `.agents/skills/` and `.claude/skills/` in the nearest folder at or above the current directory that has either (project skills), and in `~/.agents/skills/` and `~/.claude/skills/` (your own). A project skill replaces a user skill of the same name. A skill is a folder with a `SKILL.md`:
+
+```markdown
+---
+name: burnins
+description: House burn-in placement. Use when a request asks for burned-in timecode, a filename or a watermark.
+---
+
+- Timecode bottom center, 5% of frame height from the bottom edge, 4% tall, black box at 50%.
+- Filename top left, same size.
+```
+
+Each request lists every skill's name and description for the model. When a skill applies, the model asks for it and Meg sends its full text in a second call; requests no skill applies to take one call. A skill wins over Meg's own defaults, your request wins over a skill, and a skill can't change Meg's safety rules. When a skill shapes a command, the explanation says so in a `House (<name>):` bullet; `--verbose` also lists the skills found and used. Skill names, descriptions and the text of skills the model asks for are sent to your AI provider. Meg reads `SKILL.md` only and never runs a skill's `scripts/` folder. Run `meg skills` to see what Meg found and any problems with a skill.
 
 **Run generated commands (interactive):** after generate, Meg offers `[r]un  [e]dit  [s]ave preset  [q]uit`:
 
@@ -131,7 +150,7 @@ Probing is skipped for missing paths, network (UNC) paths, unreadable files, fil
 
 **Terminal UI:** on an interactive terminal Meg renders with [Rich](https://github.com/Textualize/rich) — a spinner during AI calls, generated commands in a syntax-highlighted panel, a live encode progress bar, and `preset list`/`search` as a table. Piped or redirected output stays plain paste-able text (no ANSI, no boxes), and `NO_COLOR` is respected.
 
-**`--verbose`:** asks the model for a deeper explanation in both generate and explain modes. Default output stays minimal.
+**`--verbose`:** asks the model for a deeper explanation in both generate and explain modes, and names the skills found and used. Default output stays minimal.
 
 **Models:** defaults are `claude-sonnet-5-5` (Anthropic) and `gpt-6.2-sol` (OpenAI). Override per provider via `MEG_ANTHROPIC_MODEL` / `MEG_OPENAI_MODEL`, `~/.meg/config.toml` (`anthropic_model`, `openai_model`), or `--model` for the active provider.
 
@@ -166,7 +185,7 @@ Before uploading, install the wheel in a clean virtual environment (`pip install
 
 ```
 meg/
-├── meg/           # package (cli, ui, config, prompt, ffprobe, exec, preflight, presets, providers)
+├── meg/           # package (cli, ui, config, prompt, ffprobe, exec, preflight, presets, skills, providers)
 ├── tests/
 └── pyproject.toml
 ```

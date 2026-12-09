@@ -8,7 +8,7 @@ import sys
 import threading
 from dataclasses import dataclass
 from importlib.metadata import entry_points
-from typing import Callable, NoReturn, Optional
+from typing import Callable, NoReturn, Optional, Sequence
 
 import typer
 from meg import ui
@@ -64,6 +64,7 @@ from meg.presets import (
 )
 from meg.providers import create_provider
 from meg.providers.base import AIProvider
+from meg.skills import Skill, SkillSession, complete_with_skills, load_skills
 
 # Installed add-ons (meg-pro) register ``register(app)`` under this group.
 PLUGIN_GROUP = "meg.plugins"
@@ -718,6 +719,8 @@ def _interpret_failure(
     failed: _FailedRun,
     request: str | None,
     source_context: str | None,
+    skills: SkillSession | None = None,
+    verbose: bool = False,
 ):
     """Ask the model to diagnose a failed run; print the diagnosis.
 
@@ -725,15 +728,23 @@ def _interpret_failure(
     change can fix it), or None when the model call itself failed — in both
     cases the caller should return to the menu.
     """
-    prompt = build_interpret_prompt(
-        failed.command,
-        failed.stderr_excerpt,
-        request=request,
-        source_context=source_context,
-    )
+    def build(active: Sequence[Skill], available: Sequence[Skill]):
+        return build_interpret_prompt(
+            failed.command,
+            failed.stderr_excerpt,
+            request=request,
+            source_context=source_context,
+            active_skills=active,
+            available_skills=available,
+        )
+
+    activated: list[Skill] = []
     try:
         with ui.thinking("Diagnosing failure…"):
-            raw_response = ai_provider.complete(prompt.system, prompt.user)
+            raw_response = complete_with_skills(
+                ai_provider, build, skills, on_activate=activated.extend
+            )
+        _echo_activated_skills(activated, verbose)
         parsed = parse_interpret_response(raw_response)
     except PromptParseError as exc:
         typer.secho(
@@ -762,28 +773,66 @@ def _generate_once(
     source_context: str | None,
     previous_command: str | None = None,
     feedback: str | None = None,
+    skills: SkillSession | None = None,
 ) -> tuple[str, str]:
-    """Call the model once for initial generate or a revision."""
+    """Call the model for initial generate or a revision.
+
+    With skills, the model may first ask for some (see ``complete_with_skills``),
+    which takes a second call.
+    """
     if previous_command is not None and feedback is not None:
-        prompt = build_revise_prompt(
-            request=request,
-            previous_command=previous_command,
-            feedback=feedback,
-            verbose=verbose,
-            source_context=source_context,
-        )
+        def build(active: Sequence[Skill], available: Sequence[Skill]):
+            return build_revise_prompt(
+                request=request,
+                previous_command=previous_command,
+                feedback=feedback,
+                verbose=verbose,
+                source_context=source_context,
+                active_skills=active,
+                available_skills=available,
+            )
         label = "Revising command…"
     else:
-        prompt = build_generate_prompt(
-            request=request,
-            verbose=verbose,
-            source_context=source_context,
-        )
+        def build(active: Sequence[Skill], available: Sequence[Skill]):
+            return build_generate_prompt(
+                request=request,
+                verbose=verbose,
+                source_context=source_context,
+                active_skills=active,
+                available_skills=available,
+            )
         label = "Generating command…"
+    activated: list[Skill] = []
     with ui.thinking(label):
-        raw_response = ai_provider.complete(prompt.system, prompt.user)
+        raw_response = complete_with_skills(
+            ai_provider, build, skills, on_activate=activated.extend
+        )
+    _echo_activated_skills(activated, verbose)
     parsed = parse_generate_response(raw_response)
     return parsed.command, parsed.explanation
+
+
+def _echo_activated_skills(skills: Sequence[Skill], verbose: bool) -> None:
+    """With --verbose, name the skills the model asked for (the explanation says what they set)."""
+    if verbose and skills:
+        _echo("Using skills: " + ", ".join(skill.name for skill in skills))
+
+
+def _load_request_skills(enabled: bool, *, verbose: bool) -> tuple[Skill, ...]:
+    """The skills a request may use: none with --no-skills.
+
+    Problems with skill folders are shown with --verbose and by ``meg skills``,
+    so a broken skill elsewhere does not clutter every command.
+    """
+    if not enabled:
+        return ()
+    found = load_skills()
+    if verbose:
+        for warning in found.warnings:
+            typer.secho(f"Skill: {warning}", fg=typer.colors.YELLOW, err=True)
+        if found.skills:
+            _echo("Skills available: " + ", ".join(skill.name for skill in found.skills))
+    return found.skills
 
 
 def _run_generate_confirm_loop(
@@ -793,6 +842,7 @@ def _run_generate_confirm_loop(
     verbose: bool,
     source_context: str | None,
     allow_stdin_cancel: bool = True,
+    skills: Sequence[Skill] = (),
 ) -> str | None:
     """Generate → explain → run | edit | save | exit until the user is done.
 
@@ -804,6 +854,9 @@ def _run_generate_confirm_loop(
     command: str | None = None
     explanation: str = ""
     probed_paths = extract_media_paths(request)
+    # One session per request: a skill the model asked for stays in effect
+    # for revisions and fixes.
+    skill_session = SkillSession(skills) if skills else None
 
     while True:
         if command is None:
@@ -815,6 +868,7 @@ def _run_generate_confirm_loop(
                     source_context=source_context,
                     previous_command=previous_command,
                     feedback=feedback,
+                    skills=skill_session,
                 )
             except PromptParseError as exc:
                 typer.secho(
@@ -877,6 +931,8 @@ def _run_generate_confirm_loop(
                         failed=_last_failed_run,
                         request=request,
                         source_context=source_context,
+                        skills=skill_session,
+                        verbose=verbose,
                     )
                     if corrected is None or corrected.command is None:
                         # Diagnosis (or error) already printed; menu again.
@@ -972,6 +1028,7 @@ _REPL_HELP = """Commands:
   preset search <text>            search the preset vault
   preset run <nickname> <file>    apply a preset to a new input file
   preset delete <nickname>        remove a preset
+  skills                           list the skills Meg can use
   help                             show this help
   exit                             leave the session"""
 
@@ -1052,6 +1109,7 @@ def _run_repl(
     provider_override: str | None,
     model_override: str | None,
     verbose: bool,
+    use_skills: bool = True,
 ) -> None:
     """Interactive conversational session on bare ``meg``."""
     _echo("meg — interactive session. Type a request, 'help', or 'exit'.")
@@ -1107,6 +1165,10 @@ def _run_repl(
             _handle_repl_preset_command(raw)
             continue
 
+        if lowered == "skills" or lowered.startswith("skills "):
+            _print_skills(raw.split(None, 1)[1].strip() if " " in raw else None)
+            continue
+
         if lowered.startswith("save"):
             parts = raw.split(None, 2)
             if last_command is None:
@@ -1148,6 +1210,7 @@ def _run_repl(
                 verbose=verbose,
                 source_context=source_context,
                 allow_stdin_cancel=False,
+                skills=_load_request_skills(use_skills, verbose=verbose),
             )
         except typer.Exit:
             continue
@@ -1232,6 +1295,50 @@ def preset_run(
         raise typer.Exit(code=1)
 
 
+def _print_skills(name: str | None) -> bool:
+    """List the skills Meg can use, or print one. False when the name is unknown."""
+    found = load_skills()
+    if name:
+        skill = found.get(name)
+        if skill is None:
+            typer.secho(f"No skill named '{name}'. Run 'meg skills' to list them.", fg=typer.colors.RED, err=True)
+            return False
+        _echo(f"{skill.name} ({skill.scope}) {skill.folder}")
+        _echo(skill.description)
+        _echo("")
+        _echo(skill.body)
+        return True
+
+    if found.skills:
+        for skill in found.skills:
+            _echo(f"{skill.name}  ({skill.scope})  {skill.folder}")
+            _echo(f"    {skill.description}")
+            if skill.has_scripts:
+                _echo("    Has a scripts/ folder; Meg reads the instructions only and never runs it.")
+        _echo("")
+        _echo(
+            "The model sees each skill's name and description with every request and "
+            "asks for a skill's full text when it applies. Both go to your AI provider."
+        )
+    else:
+        _echo("No skills found. Meg reads SKILL.md folders from:")
+        _echo("  .agents/skills/ or .claude/skills/ in this folder or a folder above it")
+        _echo("  ~/.agents/skills/ or ~/.claude/skills/")
+    for warning in found.warnings:
+        typer.secho(f"Skill: {warning}", fg=typer.colors.YELLOW, err=True)
+    return True
+
+
+@app.command("skills")
+def skills_command(
+    name: Optional[str] = typer.Argument(None, help="Show one skill in full."),
+) -> None:
+    """List the skills (SKILL.md folders) Meg can use, or show one."""
+    _configure_terminal_utf8()
+    if not _print_skills(name):
+        raise typer.Exit(code=1)
+
+
 @app.callback(invoke_without_command=True)
 def main(
     ctx: typer.Context,
@@ -1258,6 +1365,11 @@ def main(
         False,
         "--verbose",
         help="Request a longer explanation with more detail on codecs, filters, and mapping.",
+    ),
+    no_skills: bool = typer.Option(
+        False,
+        "--no-skills",
+        help="Ignore skill folders (.agents/skills, .claude/skills) for this request.",
     ),
 ) -> None:
     """Generate or explain FFmpeg commands from plain English."""
@@ -1305,6 +1417,7 @@ def main(
                 provider_override=provider,
                 model_override=model,
                 verbose=verbose,
+                use_skills=not no_skills,
             )
         else:
             _echo(ctx.get_help())
@@ -1352,6 +1465,7 @@ def main(
                 request=request,
                 verbose=verbose,
                 source_context=source_context,
+                skills=_load_request_skills(not no_skills, verbose=verbose),
             )
         except typer.Exit:
             raise
