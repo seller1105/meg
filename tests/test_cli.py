@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
+import re
+
 from typer.testing import CliRunner
 
 from meg.cli import app
 
 runner = CliRunner()
+
+
+def _plain(text: str) -> str:
+    """Help text without colour codes: Typer colours it under GitHub Actions."""
+    return re.sub(r"\x1b\[[0-9;]*m", "", text)
 
 
 def test_help() -> None:
@@ -36,10 +43,11 @@ def test_no_args_non_interactive_shows_help() -> None:
 def test_help_ends_with_examples_and_lists_setup_first() -> None:
     result = runner.invoke(app, ["--help"], env={"COLUMNS": "120"})
     assert result.exit_code == 0
-    assert "Examples" in result.stdout
-    assert 'meg "convert clip.mov' in result.stdout
-    commands = [name for name in ("setup", "preset", "skills") if name in result.stdout]
-    positions = [result.stdout.index(f"│ {name} ") for name in commands]
+    text = _plain(result.stdout)
+    assert "Examples" in text
+    assert 'meg "convert clip.mov' in text
+    commands = [name for name in ("setup", "preset", "skills") if name in text]
+    positions = [text.index(f"│ {name} ") for name in commands]
     assert positions == sorted(positions)
 
 
