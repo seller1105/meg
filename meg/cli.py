@@ -71,11 +71,11 @@ PLUGIN_GROUP = "meg.plugins"
 
 # Commands that the Meg Pro add-on adds. Without it installed, Meg names the
 # add-on instead of sending the word to the model as a request.
-_ADDON_COMMANDS = ("check", "template", "gui", "install-ffmpeg")
+_ADDON_COMMANDS = ("check", "normalize", "template", "gui", "install-ffmpeg")
 
 
 # Commands in the order people reach for them; any others follow by name.
-_COMMAND_ORDER = ("setup", "check", "preset", "template", "gui", "skills", "install-ffmpeg")
+_COMMAND_ORDER = ("setup", "check", "normalize", "preset", "template", "gui", "skills", "install-ffmpeg")
 
 
 class _MegGroup(typer.core.TyperGroup):
