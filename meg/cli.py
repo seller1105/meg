@@ -328,7 +328,7 @@ def _prompt_revision_feedback() -> str:
         try:
             feedback = _read_line().strip()
         except EOFError:
-            raise typer.Exit(code=0)
+            raise typer.Exit(code=0) from None
         if feedback:
             return feedback
         _echo("Feedback must not be empty.")
@@ -1383,7 +1383,7 @@ def _ask_provider() -> str:
         try:
             raw = _read_line().strip().lower()
         except EOFError:
-            raise typer.Exit(code=1)
+            raise typer.Exit(code=1) from None
         if raw in {"", "a", "anthropic", "claude"}:
             return "anthropic"
         if raw in {"o", "openai", "gpt"}:

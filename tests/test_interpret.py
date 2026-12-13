@@ -5,7 +5,6 @@ from __future__ import annotations
 import pytest
 from typer.testing import CliRunner
 
-import meg.cli as cli
 from meg.cli import app
 from meg.exec import ExecutionResult
 from meg.prompt import (

@@ -497,7 +497,7 @@ def _popen_kwargs() -> dict[str, Any]:
         "errors": "replace",
     }
     if os.name == "nt":
-        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP
+        kwargs["creationflags"] = subprocess.CREATE_NEW_PROCESS_GROUP  # type: ignore[attr-defined]  # Windows only
     else:
         kwargs["start_new_session"] = True
     return kwargs

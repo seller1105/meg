@@ -46,7 +46,7 @@ def _scripted_repl(monkeypatch, lines: list[str]) -> None:
         try:
             return next(inputs)
         except StopIteration:
-            raise EOFError
+            raise EOFError from None
 
     monkeypatch.setattr(cli, "_read_line", fake_read_line)
 
