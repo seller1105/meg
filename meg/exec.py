@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable, Sequence
+from typing import Any
 from dataclasses import dataclass, field
 import os
 import re
@@ -485,9 +486,9 @@ def summarize_execution_failure(
     return "Command failed."
 
 
-def _popen_kwargs() -> dict[str, object]:
+def _popen_kwargs() -> dict[str, Any]:
     """Build kwargs for spawning ffmpeg without a shell."""
-    kwargs: dict[str, object] = {
+    kwargs: dict[str, Any] = {
         "stdout": None,
         "stderr": subprocess.PIPE,
         "text": True,
@@ -508,7 +509,7 @@ def _terminate_process(proc: subprocess.Popen[str]) -> None:
         return
     if os.name != "nt":
         try:
-            os.killpg(proc.pid, signal.SIGTERM)
+            os.killpg(proc.pid, signal.SIGTERM)  # type: ignore[attr-defined]  # POSIX only
         except ProcessLookupError:
             proc.terminate()
     else:
@@ -518,7 +519,7 @@ def _terminate_process(proc: subprocess.Popen[str]) -> None:
     except subprocess.TimeoutExpired:
         if os.name != "nt":
             try:
-                os.killpg(proc.pid, signal.SIGKILL)
+                os.killpg(proc.pid, signal.SIGKILL)  # type: ignore[attr-defined]  # POSIX only
             except ProcessLookupError:
                 proc.kill()
         else:

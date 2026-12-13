@@ -291,7 +291,7 @@ def _color_label(stream: dict[str, str | int | float | None]) -> str | None:
 
 def _summarize_video_stream(stream: dict[str, object]) -> StreamSummary:
     """Build a one-line video stream summary from ffprobe stream JSON."""
-    index = int(stream.get("index", 0))
+    index = int(stream.get("index", 0))  # type: ignore[call-overload]  # ffprobe gives an int
     codec = str(stream.get("codec_name") or "unknown")
     width = stream.get("width")
     height = stream.get("height")
@@ -322,7 +322,7 @@ def _summarize_video_stream(stream: dict[str, object]) -> StreamSummary:
 
 def _summarize_audio_stream(stream: dict[str, object]) -> StreamSummary:
     """Build a one-line audio stream summary from ffprobe stream JSON."""
-    index = int(stream.get("index", 0))
+    index = int(stream.get("index", 0))  # type: ignore[call-overload]  # ffprobe gives an int
     codec = str(stream.get("codec_name") or "unknown")
     channels = stream.get("channels")
     channel_count = str(channels) if isinstance(channels, int) else "?"

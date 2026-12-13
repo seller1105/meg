@@ -85,12 +85,12 @@ class _MegGroup(typer.core.TyperGroup):
     request instead of routing to the subcommand.
     """
 
-    def list_commands(self, ctx: typer.Context) -> list[str]:
+    def list_commands(self, ctx: typer.Context) -> list[str]:  # type: ignore[override]
         names = super().list_commands(ctx)
         known = [name for name in _COMMAND_ORDER if name in names]
         return known + sorted(name for name in names if name not in known)
 
-    def get_params(self, ctx: typer.Context) -> list:
+    def get_params(self, ctx: typer.Context) -> list:  # type: ignore[override]
         # A subcommand's usage line is built from this group's params; leave
         # out [REQUEST] there so it reads "meg check FILES", not "meg [request] check".
         params = super().get_params(ctx)
@@ -98,7 +98,7 @@ class _MegGroup(typer.core.TyperGroup):
             params = [param for param in params if param.name != "request"]
         return params
 
-    def parse_args(self, ctx: typer.Context, args: list[str]) -> list[str]:
+    def parse_args(self, ctx: typer.Context, args: list[str]) -> list[str]:  # type: ignore[override]
         if args and args[0] in _ADDON_COMMANDS and args[0] not in self.commands:
             typer.secho(
                 f"'meg {args[0]}' is part of Meg Pro, which isn't installed.",

@@ -19,6 +19,7 @@ from rich.panel import Panel
 from rich.progress import (
     BarColumn,
     Progress,
+    ProgressColumn,
     TaskID,
     TaskProgressColumn,
     TextColumn,
@@ -94,6 +95,7 @@ class EncodeProgress:
         self._task_id: TaskID | None = None
 
     def start(self) -> None:
+        columns: tuple[ProgressColumn, ...]
         if self._duration is not None:
             columns = (
                 TextColumn(self._label),
