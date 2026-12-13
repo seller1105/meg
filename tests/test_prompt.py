@@ -194,3 +194,32 @@ def test_parse_generate_response_requires_single_line_command() -> None:
                 ]
             )
         )
+
+
+def test_parse_generate_response_accepts_none() -> None:
+    parsed = parse_generate_response(
+        "\n".join(
+            [
+                "COMMAND:",
+                "NONE",
+                "EXPLANATION:",
+                "- This needs a native UHD source; the file is HD.",
+            ]
+        )
+    )
+    assert parsed.command is None
+    assert "native UHD source" in parsed.explanation
+
+
+def test_parse_generate_response_none_needs_an_explanation() -> None:
+    with pytest.raises(PromptParseError):
+        parse_generate_response("COMMAND:\nNONE\nEXPLANATION:\n   ")
+
+
+def test_generate_prompt_allows_none_only_when_ffmpeg_cannot() -> None:
+    from meg.prompt import SYSTEM_PROMPT_GENERATE
+
+    assert "or the single word NONE" in SYSTEM_PROMPT_GENERATE
+    assert "Answer COMMAND: NONE only when no ffmpeg command can do what was asked" in (
+        SYSTEM_PROMPT_GENERATE
+    )

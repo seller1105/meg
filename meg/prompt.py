@@ -24,9 +24,13 @@ class PromptParseError(ValueError):
 
 @dataclass(frozen=True)
 class GeneratedCommand:
-    """Structured generate-mode result parsed from model output."""
+    """Structured generate-mode result parsed from model output.
 
-    command: str
+    ``command`` is None when the model answered NONE: no ffmpeg command can do
+    what was asked, and the explanation says why.
+    """
+
+    command: str | None
     explanation: str
 
 
@@ -76,12 +80,16 @@ SYSTEM_PROMPT_GENERATE = """You are Meg, an expert FFmpeg assistant for terminal
 Return exactly two sections and nothing else:
 
 COMMAND:
-<one runnable ffmpeg command on a single line>
+<one runnable ffmpeg command on a single line, or the single word NONE>
 
 EXPLANATION:
 <2-4 short bullet points explaining what the command does and why>
 
 Rules:
+- Answer COMMAND: NONE only when no ffmpeg command can do what was asked: it needs material
+  the source does not have, or work outside ffmpeg. The EXPLANATION then says why and what
+  would be needed. When the user asks for something ffmpeg can do (an upscale, added silent
+  tracks), give the command even if it would not be your recommendation.
 - The command must be practical and safe for production-minded users.
 - Prefer explicit codecs and mappings over ambiguous defaults.
 - Never include -y; Meg confirms before overwriting existing output files.
@@ -371,8 +379,12 @@ def parse_generate_response(response_text: str) -> GeneratedCommand:
     command = match.group("command").strip()
     explanation = match.group("explanation").strip()
 
+    if command.upper() == "NONE":
+        if not explanation:
+            raise PromptParseError("Model explanation must not be empty.")
+        return GeneratedCommand(command=None, explanation=explanation)
     if not command.startswith("ffmpeg "):
-        raise PromptParseError("Model command must start with 'ffmpeg '.")
+        raise PromptParseError("Model command must start with 'ffmpeg ' or be NONE.")
     if "\n" in command:
         raise PromptParseError("Model command must be a single line.")
     if not explanation:

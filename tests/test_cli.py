@@ -712,3 +712,21 @@ def test_load_plugins_survives_a_broken_add_on(monkeypatch, capsys) -> None:
 
     assert "Skipped Meg add-on 'broken': boom" in capsys.readouterr().err
     assert runner.invoke(app, ["--help"]).exit_code == 0
+
+
+def test_generate_says_when_no_command_can_do_it(monkeypatch) -> None:
+    class FakeProvider:
+        def complete(self, system: str, user: str) -> str:
+            _ = system, user
+            return "COMMAND:\nNONE\nEXPLANATION:\n- ffmpeg cannot restore a cropped picture."
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    monkeypatch.setattr("meg.cli.create_provider", lambda *args, **kwargs: FakeProvider())
+    monkeypatch.setattr("meg.cli._stdin_is_interactive", lambda: True)
+
+    result = runner.invoke(app, ["uncrop this clip"], input="q\n")
+
+    assert result.exit_code == 0
+    assert "No ffmpeg command for this request." in result.stdout
+    assert "cannot restore a cropped picture" in result.stdout
+    assert "[r]un" not in result.stdout

@@ -805,11 +805,12 @@ def _generate_once(
     previous_command: str | None = None,
     feedback: str | None = None,
     skills: SkillSession | None = None,
-) -> tuple[str, str]:
+) -> tuple[str | None, str]:
     """Call the model for initial generate or a revision.
 
     With skills, the model may first ask for some (see ``complete_with_skills``),
-    which takes a second call.
+    which takes a second call. The command is None when the model says no
+    ffmpeg command can do it.
     """
     if previous_command is not None and feedback is not None:
         def build(active: Sequence[Skill], available: Sequence[Skill]):
@@ -841,6 +842,13 @@ def _generate_once(
     _echo_activated_skills(activated, verbose)
     parsed = parse_generate_response(raw_response)
     return parsed.command, parsed.explanation
+
+
+def _show_no_command(explanation: str) -> None:
+    """The model's answer when no ffmpeg command can do the request."""
+    typer.secho("No ffmpeg command for this request.", fg=typer.colors.YELLOW)
+    _echo("")
+    _echo(explanation)
 
 
 def _echo_activated_skills(skills: Sequence[Skill], verbose: bool) -> None:
@@ -878,7 +886,8 @@ def _run_generate_confirm_loop(
     """Generate → explain → run | edit | save | exit until the user is done.
 
     Returns the last generated command (for callers such as the REPL that
-    let the user save it as a preset afterwards), or None on parse failure.
+    let the user save it as a preset afterwards), or None on parse failure or
+    when the model says no ffmpeg command can do it.
     """
     previous_command: str | None = None
     feedback: str | None = None
@@ -892,7 +901,7 @@ def _run_generate_confirm_loop(
     while True:
         if command is None:
             try:
-                command, explanation = _generate_once(
+                generated, explanation = _generate_once(
                     ai_provider,
                     request=request,
                     verbose=verbose,
@@ -910,6 +919,10 @@ def _run_generate_confirm_loop(
                 raise typer.Exit(code=1) from exc
             except Exception as exc:
                 _exit_provider_error(exc)
+            if generated is None:
+                _show_no_command(explanation)
+                return None
+            command = generated
 
         _show_command(command)
         preflight = preflight_from_command(
