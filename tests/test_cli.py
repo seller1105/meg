@@ -730,3 +730,23 @@ def test_generate_says_when_no_command_can_do_it(monkeypatch) -> None:
     assert "No ffmpeg command for this request." in result.stdout
     assert "cannot restore a cropped picture" in result.stdout
     assert "[r]un" not in result.stdout
+
+
+def test_provider_error_says_when_the_account_is_out_of_credit() -> None:
+    from meg.cli import _format_provider_error
+
+    raw = (
+        "Error code: 400 - {'type': 'error', 'error': {'type': 'invalid_request_error', "
+        "'message': 'Your credit balance is too low to access the Anthropic API.'}}"
+    )
+    assert _format_provider_error(RuntimeError(raw)) == (
+        "Your Anthropic account is out of credit. Add credit at platform.claude.com, then try again."
+    )
+    # OpenAI reports an empty account as a 429, which is not a rate limit to wait out.
+    quota = "Error code: 429 - {'error': {'message': 'You exceeded your current quota', 'code': 'insufficient_quota'}}"
+    assert _format_provider_error(RuntimeError(quota)) == (
+        "Your OpenAI account is out of credit. Add credit at platform.openai.com, then try again."
+    )
+    assert _format_provider_error(RuntimeError("Error code: 429 - rate limit")) == (
+        "Rate limit reached. Wait a moment and retry."
+    )

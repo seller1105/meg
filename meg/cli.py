@@ -63,7 +63,7 @@ from meg.presets import (
     search_presets,
 )
 from meg.providers import create_provider, provider_for_key
-from meg.providers.base import AIProvider
+from meg.providers.base import AIProvider, out_of_credit_message
 from meg.skills import Skill, SkillSession, complete_with_skills, load_skills
 
 # Installed add-ons (meg-pro) register ``register(app)`` under this group.
@@ -221,6 +221,9 @@ def _format_provider_error(exc: Exception) -> str:
     name = exc.__class__.__name__
     lowered = message.lower()
 
+    no_credit = out_of_credit_message(exc)
+    if no_credit:
+        return no_credit
     if "timeout" in lowered or name in {
         "APITimeoutError",
         "Timeout",
